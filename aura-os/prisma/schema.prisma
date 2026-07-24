@@ -1,0 +1,335 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // For credentials provider
+  role          UserRole  @default(EMPLOYEE)
+  status        UserStatus @default(ACTIVE)
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime?
+  
+  companyId     String?
+  company       Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  
+  branchId      String?
+  branch        Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  
+  agencyId      String?
+  agency        Agency?   @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  
+  departmentId  String?
+  department    Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  
+  permissions   UserPermission[]
+  complaints    Complaint[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+
+  @@index([email])
+  @@index([companyId])
+  @@index([branchId])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  phone       String?
+  industry    IndustryType
+  country     String?
+  city        String?
+  address     String?
+  currency    String   @default("IQD")
+  language    String   @default("ar")
+  status      CompanyStatus @default(TRIAL)
+  trialEndsAt DateTime?
+  subscriptionEndsAt DateTime?
+  
+  branches    Branch[]
+  agencies    Agency[]
+  departments Department[]
+  employees   User[]
+  inventory   InventoryItem[]
+  complaints  Complaint[]
+  settings    CompanySettings?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([email])
+  @@index([status])
+}
+
+model Branch {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  country     String?
+  region      String?
+  city        String?
+  address     String?
+  managerName String?
+  status      BranchStatus @default(ACTIVE)
+  
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  employees   User[]
+  permissions BranchPermission[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([status])
+}
+
+model Agency {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  country     String?
+  city        String?
+  address     String?
+  managerName String?
+  status      AgencyStatus @default(ACTIVE)
+  
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  employees   User[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  employees   User[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  description String?
+  category    String
+  
+  userPermissions UserPermission[]
+}
+
+model UserPermission {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission  Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, permissionId])
+  @@index([userId])
+}
+
+model BranchPermission {
+  id          String   @id @default(cuid())
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  key         String
+  allowed     Boolean  @default(false)
+  
+  @@unique([branchId, key])
+  @@index([branchId])
+}
+
+model InventoryItem {
+  id          String   @id @default(cuid())
+  name        String
+  sku         String?
+  quantity    Int      @default(0)
+  minStock    Int      @default(0)
+  unitPrice   Decimal? @db.Decimal(10, 2)
+  category    String?
+  location    String?
+  expiryDate  DateTime?
+  
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([sku])
+}
+
+model Complaint {
+  id          String   @id @default(cuid())
+  subject     String
+  category    String
+  priority    Priority @default(MEDIUM)
+  description String   @db.Text
+  status      ComplaintStatus @default(OPEN)
+  
+  senderId    String
+  sender      User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  responses   ComplaintResponse[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([senderId])
+  @@index([status])
+}
+
+model ComplaintResponse {
+  id          String   @id @default(cuid())
+  content     String   @db.Text
+  
+  complaintId String
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  
+  responderId String?
+  
+  createdAt   DateTime @default(now())
+
+  @@index([complaintId])
+}
+
+model CompanySettings {
+  id          String   @id @default(cuid())
+  companyId   String   @unique
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  language    String   @default("ar")
+  currency    String   @default("IQD")
+  timezone    String   @default("Asia/Baghdad")
+  dateFormat  String   @default("DD/MM/YYYY")
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum UserRole {
+  HQ_ADMIN
+  BRANCH_MANAGER
+  AGENCY_MANAGER
+  EMPLOYEE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum CompanyStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+
+enum BranchStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AgencyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum IndustryType {
+  RESTAURANTS
+  PHARMACIES
+  SUPERMARKETS
+  FASHION
+  BEAUTY
+  AUTO_PARTS
+  FURNITURE
+}
